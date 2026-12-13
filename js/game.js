@@ -2,11 +2,13 @@
 import { $, S, th, fid, nameOf, switchScreen, scopeId } from './state.js';
 import { TOP, UN195, EXT30, FLAGFB, SYN, ZOOM, ZREL, ATT_SCORE, RIPPLE, CONT, NEC, CONTDOT, CONTVIEW } from './data.js';
 import { REGION } from './regions.js';
-import { parse, indexGeo, prep, simp, gridFor, vertexCount, loadData, ensureRegion, initMaps, fit, refresh, refreshAll, setBlink, flash, ripple, flyToBoundsInside, inView } from './map.js';
+import { parse, indexGeo, prep, simp, gridFor, vertexCount, loadData, ensureRegion, initMaps, destroyMaps, fit, refresh, refreshAll, setBlink, flash, ripple, flyToBoundsInside, inView } from './map.js';
 import { tr } from './i18n.js';
 import { CAP } from './capitals.js';
 import { play } from './sound.js';
 import { fireworks } from './fireworks.js';
+import { log, time } from './debug.js';
+import { sanitizeFeatures } from './geofix.js';
 import { recordRound, totalXP, bestOf } from './storage.js';
 
 const step = async t => { $('target-prompt').textContent = t; await new Promise(r => setTimeout(r, 30)); };
@@ -28,33 +30,48 @@ function clearBoard() {
   S.solved = {}; S.tmp = {}; S.tipsBy = {}; S.wrong = {}; S.hover = null; setBlink(null, false);
   if (Object.keys(S.layers).length) refreshAll();
 }
+/* Karten bauen; schlägt das fehl, wird einmal alles abgebaut und neu versucht */
+async function buildMapsSafe() {
+  try { await initMaps(step); }
+  catch (e) { log('warn', 'Karte neu gebaut nach Fehler: ' + e.message); destroyMaps(); await initMaps(step); }
+}
 async function startRun() {
-  clearTimeout(S.nextT); clearBoard();
+  const T0 = performance.now();
+  clearTimeout(S.nextT); clearBoard(); S.dbgUsed = false; S.miss = 0; S.cycles = 0; $('retry-btn').style.display = 'none';
   $('end-modal').classList.remove('active');
-  $('game-stats').style.display = 'flex'; S.inGame = true; S.over = false; S.reviewing = false; document.body.classList.add('ingame');
+  $('game-stats').style.display = 'flex'; S.inGame = true; S.over = false; S.reviewing = false; document.body.classList.add('ingame'); document.body.classList.toggle('drill', !!S.drill);
   $('review-bar').style.display = 'none'; $('prompt-bar').style.display = 'flex';
   document.documentElement.style.setProperty('--sea', th().sea);
   $('type-wrap').style.display = S.mode === 'type' ? 'flex' : 'none';
   switchScreen('game-screen');
   clearInterval(S.timerI); S.target = null; $('hint').textContent = '';
+  const fail = msg => { $('target-prompt').textContent = msg; $('retry-btn').style.display = ''; log('error', msg); };
   if (typeof L === 'undefined') { $('target-prompt').textContent = tr('Kartenbibliothek (Leaflet) konnte nicht geladen werden.'); return; }
   if (!S.geo) {
     $('target-prompt').textContent = tr('Karte wird geladen …');
-    const data = await (S.geoLoad || (S.geoLoad = loadData())); // Download startet schon beim Öffnen der Seite (siehe boot in ui.js)
-    if (!data) { S.geoLoad = null; $('target-prompt').textContent = tr('Kartendaten konnten nicht geladen werden. Bitte im normalen Browser öffnen (z. B. über GitHub Pages), nicht in einem Vorschau-Fenster.'); return; }
+    const t1 = performance.now(), data = await (S.geoLoad || (S.geoLoad = loadData())); /* Download startet schon beim Öffnen der Seite (siehe boot in ui.js) */
+    time('Daten laden', performance.now() - t1);
+    if (!data) { S.geoLoad = null; fail(tr('Kartendaten konnten nicht geladen werden. Bitte im normalen Browser öffnen (z. B. über GitHub Pages), nicht in einem Vorschau-Fenster.')); return; }
     try {
       await step(tr('Karte wird vorbereitet …'));
-      const grid = gridFor(vertexCount(data)); data.forEach(f => { if (f.geometry && /Polygon/.test(f.geometry.type)) f.geometry = simp(f.geometry, grid); });
-      S.geo = data; indexGeo(); S.geo.forEach(prep);
+      const fx = sanitizeFeatures(data); fx.report.forEach(r => log('warn', 'Kartendaten bereinigt: ' + r));
+      const ok = fx.features.filter(f => { try { prep(f); return true; } catch (e) { log('warn', 'Land übersprungen (' + fid(f) + '): ' + e.message); return false; } });
+      const grid = gridFor(vertexCount(ok)); ok.forEach(f => { f.geometry = simp(f.geometry, grid); });
+      S.geo = ok; indexGeo(); S.geo.forEach(prep);
       Object.entries(CAP).forEach(([c, v]) => { if (S.idx[c]) S.idx[c]._cap = v; });
-      await initMaps(step);
-    } catch (e) { console.error(e); S.geo = null; S.geoLoad = null; $('target-prompt').textContent = tr('Fehler beim Kartenaufbau:') + ' ' + e.message + ' ' + tr('(Seite neu laden)'); return; }
+    } catch (e) { console.error(e); S.geo = null; S.geoLoad = null; fail(tr('Fehler beim Kartenaufbau:') + ' ' + e.message); return; }
   }
-  if (S.cat === 'de' || S.cat === 'us') { // Bundesländer / US-Staaten: Kartendaten beim ersten Mal laden
-    const err = await ensureRegion(S.cat); if (err) { $('target-prompt').textContent = err; return; }
+  if (!S.mapWorld) {
+    try { const t2 = performance.now(); await buildMapsSafe(); time('Karte bauen', performance.now() - t2); }
+    catch (e) { console.error(e); destroyMaps(); fail(tr('Fehler beim Kartenaufbau:') + ' ' + e.message); return; }
   }
-  try { await step(tr('Karte wird eingepasst …')); S.insetSize = { car: null, oce: null }; fit(); /* jeder Durchlauf: Größe und Zoom der kleinen Felder zurücksetzen */ resetDeck(); S.secs = 0; $('timer').textContent = '00:00'; runTimer(); nextRound(); }
-  catch (e) { console.error(e); $('target-prompt').textContent = tr('Fehler beim Start:') + ' ' + e.message; }
+  if (S.cat === 'de' || S.cat === 'us') { /* Bundesländer / US-Staaten: Kartendaten beim ersten Mal laden */
+    const err = await ensureRegion(S.cat); if (err) { fail(err); return; }
+  }
+  try {
+    await step(tr('Karte wird eingepasst …')); S.insetSize = { car: null, oce: null }; fit(); /* jeder Durchlauf: Größe und Zoom der kleinen Felder zurücksetzen */
+    resetDeck(); S.secs = 0; $('timer').textContent = '00:00'; runTimer(); nextRound(); time('Start gesamt', performance.now() - T0);
+  } catch (e) { console.error(e); destroyMaps(); fail(tr('Fehler beim Start:') + ' ' + e.message); }
 }
 const codes = s => parse(s).map(x => x[0]);
 function contIds(k) { // Ids aller Länder eines Kontinents: Listen aus data.js (Länder und Gebiete), sonst das Natural-Earth-Feld CONTINENT
@@ -76,16 +93,20 @@ function resetDeck() { // Aufgaben und Sichtbarkeit je nach Auswahl: Welt, Konti
   if (S.cat === 'world') pool = S.diff === 'easy' ? L2(TOP) : S.diff === 'un' ? L2(un) : L2([...un, ...ex]);
   else if (S.cat === 'cont') { const k = S.cont; pool = L2((S.variant === 'all' ? [...un, ...ex] : un).filter(c => (CONT[c] || []).includes(k))); S.show = contShow(k); S.dotThr = CONTDOT[k]; }
   else { pool = S.reg[S.cat].feats; S.show = new Set(pool.map(fid)); S.dotThr = REGION[S.cat].thr; }
-  S.valid = new Set(pool.map(fid)); S.deck = [...pool]; // jedes Land genau einmal
+  if (Object.keys(S.layers).length) { /* Länder ohne Karten-Ebene (Aufbaufehler) nicht abfragen, sonst wäre die Runde nicht lösbar */
+    const bad = pool.filter(f => !(S.layers[fid(f)] || []).some(l => l._map && !l.isLine));
+    if (bad.length) { log('warn', 'Ohne Karte übersprungen: ' + bad.map(fid).join(', ')); pool = pool.filter(f => !bad.includes(f)); }
+  }
+  S.valid = new Set(pool.map(fid)); S.deck = [...pool]; S.pool = pool; /* jedes Land genau einmal */
   S.solved = {}; S.tmp = {}; S.tipsBy = {}; S.wrong = {}; S.done = 0; S.score = 0; S.tipsTotal = 0; S.total = S.deck.length; S.practice = false;
   setBlink(null, false); refreshAll(); counter();
 }
 const counter = () => { // Durchlauf-Prozent = Durchschnitt der bisher beantworteten Länder (am Ende gleich der Genauigkeit)
-  $('counter').textContent = S.done + ' / ' + S.total; $('pct').textContent = (S.done ? Math.round(100 * S.score / S.done) : '–') + ' %';
+  $('counter').textContent = S.done + ' / ' + S.total; $('pct').textContent = S.drill ? tr('Übung') : (S.done ? Math.round(100 * S.score / S.done) : '–') + ' %';
 };
 export function quitGame() {
   clearTimeout(S.nextT); clearInterval(S.timerI); /* ein schon geplanter nächster Schritt darf nach dem Verlassen nichts mehr auslösen */ setBlink(null, false); clearBoard(); $('flag').style.display = 'none'; $('capital').textContent = ''; $('end-modal').classList.remove('active'); $('didyou').textContent = '';
-  $('game-stats').style.display = 'none'; document.body.classList.remove('ingame'); S.inGame = false; S.reviewing = false; S.target = null;
+  $('game-stats').style.display = 'none'; document.body.classList.remove('ingame', 'drill'); S.inGame = false; S.reviewing = false; S.target = null;
   $('review-bar').style.display = 'none'; $('prompt-bar').style.display = 'flex'; switchScreen('main-menu');
 }
 
@@ -132,7 +153,8 @@ function showLetters() { // z. B. "D e _ _ _ _ _ _ _ _"
 }
 export function renderPrompt() { // Aufgabentext, Versuche, Tipps und Flagge neu zeichnen (auch nach Änderung der Optionen)
   if (!S.target || S.over || S.reviewing) return;
-  $('target-prompt').textContent = S.practice
+  $('target-prompt').textContent = S.drill ? (S.mode === 'type' ? tr('Üben – schreibe ab: ') : tr('Üben – klicke das blinkende Land: ')) + nameOf(S.target)
+    : S.practice
     ? (S.mode === 'type' ? tr('Schreibe ab: ') + nameOf(S.target) : tr('Klicke auf das blinkende Land!'))
     : S.mode === 'type' ? tr('Welches Land ist hervorgehoben?') : tr('Finde: ') + nameOf(S.target);
   hint(); showLetters(); showFlag(); showCapital();
@@ -141,9 +163,14 @@ export function renderPrompt() { // Aufgabentext, Versuche, Tipps und Flagge neu
 // ---------- Runden ----------
 function nextRound() {
   if (!S.inGame) return;
-  S.locked = false; S.tries = 0; S.tips = 0; S.hintN = 0; S.practice = false; S.wrong = {}; $('didyou').textContent = '';
-  if (!S.deck.length) return endRound();
+  S.locked = false; S.tries = 0; S.tips = 0; S.hintN = 0; S.miss = 0; S.practice = false; S.wrong = {}; $('didyou').textContent = '';
+  if (!S.deck.length) {
+    if (!S.drill) return endRound();
+    S.deck = [...S.pool]; S.solved = {}; S.done = 0; S.cycles++; counter(); refreshAll(); /* Übung läuft ohne Ende: neuer Durchgang */
+    $('didyou').textContent = tr('Durchgang geschafft – es geht von vorn los.');
+  }
   S.target = S.deck.splice(Math.random() * S.deck.length | 0, 1)[0];
+  if (S.drill) { S.practice = true; setBlink(fid(S.target), true); } /* Übung: Lösung sofort sichtbar (blinkendes Land, Name) */
   refresh(fid(S.target));
   renderPrompt();
   if (S.mode === 'type') {
@@ -163,15 +190,17 @@ function endRound() {
   ['hint', 'letters'].forEach(i => { $(i).textContent = ''; }); $('flag').style.display = 'none';
   // XP: Pin 1, Eingabe 2 je Land im 1. Versuch; jeder weitere Versuch (auch Tipps) zieht 25 % davon ab. Alle Länder werden addiert, am Ende wird abgerundet.
   const acc = Math.round(100 * S.score / Math.max(S.total, 1)), xp = Math.floor((S.mode === 'type' ? 2 : 1) * S.score), sc = scopeId(), prev = bestOf(S.mode, sc);
-  recordRound({ mode: S.mode, diff: sc, acc, xp, secs: S.secs, n: S.total, tips: S.tipsTotal });
+  if (!S.dbgUsed) recordRound({ mode: S.mode, diff: sc, acc, xp, secs: S.secs, n: S.total, tips: S.tipsTotal }); /* Debug-Eingriffe verhindern das Speichern */
   const nb = bestOf(S.mode, sc), neu = !prev || nb[0] !== prev[0] || nb[1] !== prev[1];
   $('end-acc').textContent = acc + '%'; $('end-time').textContent = $('timer').textContent;
   $('end-xp').textContent = '+' + xp; $('end-tips').textContent = S.tipsTotal;
   $('end-best').textContent = neu ? tr('Neuer Bestwert!') : tr('Bestwert') + ': ' + nb[0] + ' % · ' + String(nb[1] / 60 | 0).padStart(2, '0') + ':' + String(nb[1] % 60).padStart(2, '0'); $('end-best').className = neu ? 'new' : '';
+  if (S.dbgUsed) { $('end-best').textContent = 'Debug: ' + tr('nicht gespeichert'); $('end-best').className = ''; }
   play(acc >= 90 ? 'good' : 'end'); if (acc >= 100) fireworks();
   updateXP(); $('end-modal').classList.add('active');
 }
-function finish(n) { // n = Versuche (1–4), 0 = nicht gewusst
+function finish(n) { /* n = Versuche (1–4), 0 = nicht gewusst */
+  if (S.drill) n = 1; /* Übung: zählt nichts, das Land wird nur als erledigt gezeigt */
   const id = fid(S.target); S.solved[id] = n; S.tipsBy[id] = S.tips; S.score += scoreOf(n); setBlink(id, false); if (n > 0) play('ok');
   S.done++; counter(); refresh(id); S.locked = true; $('hint').textContent = ''; $('letters').textContent = ''; clearTimeout(S.nextT); S.nextT = setTimeout(nextRound, 400);
 }
@@ -236,7 +265,8 @@ export function submitGuess() {
   S.tries++;
   if (ok) return finish(S.tries);
   inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 400); inp.value = '';
-  if (S.tries >= 4) startPractice(); else hint();
+  const total = [...nameOf(S.target)].filter(isLetter).length; S.miss++; S.hintN = Math.min(total - 1, S.hintN + S.miss); /* jede falsche Eingabe deckt Buchstaben auf: 1, dann 2, dann 3 */
+  if (S.tries >= 4) startPractice(); else { hint(); showLetters(); }
 }
 // Tipp: 1. Tipp deckt 1 Buchstaben auf, 2. Tipp 2 weitere, 3. Tipp 3 weitere; nie das ganze Wort.
 // Jeder Tipp verbraucht einen Versuch (und kostet damit dieselben Prozent wie ein Fehlversuch); der letzte Versuch bleibt immer übrig.
@@ -256,3 +286,10 @@ export function startReview() { // Karte nach der Runde ansehen: Farben zeigen d
   $('review-bar').style.display = 'flex';
 }
 export function backToResult() { S.reviewing = false; $('review-bar').style.display = 'none'; $('prompt-bar').style.display = 'flex'; $('end-modal').classList.add('active'); }
+
+// ---------- Neustart, Wiederholen, Debug-Eingriffe ----------
+export function restartGame() { if (S.inGame) startGame(); } /* gleiche Auswahl von vorn, nichts wird gespeichert */
+export function retryBuild() { destroyMaps(); startGame(); } /* nach einem Fehler: Karten abbauen und neu aufbauen */
+export function debugReveal() { if (!S.target) return; S.dbgUsed = true; setBlink(fid(S.target), true); $('didyou').textContent = nameOf(S.target) + (S.target._cap ? ' · ' + S.target._cap[S.lang === 'en' ? 0 : 1] : ''); }
+export function debugSkip() { if (!S.target || S.locked) return; S.dbgUsed = true; finish(0); }
+export function debugEnd() { if (!S.inGame || S.over) return; S.dbgUsed = true; clearTimeout(S.nextT); S.deck = []; S.locked = false; S.drill = false; nextRound(); }

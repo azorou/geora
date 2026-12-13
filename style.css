@@ -161,3 +161,19 @@ body.ingame #build{display:none}
 #fp-img{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;border-radius:10px;background:#0b1017}
 #fp-msg{margin-top:8px;text-align:center;color:var(--sub);font-weight:700}
 #fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9000}
+
+/* Übungsmodus, Neustart, Debug */
+body.drill .stat-badge .info{display:none}
+#restart-btn.armed{background:var(--red,#ff4b4b);box-shadow:0 4px 0 #b32d2d}
+#retry-btn{margin:6px auto}
+#dbg-btn{position:fixed;left:10px;bottom:6px;z-index:8000;padding:3px 9px;border-radius:8px;border:1px solid #fff4;background:#0b1017cc;color:#9fe;font:800 .7rem monospace;cursor:pointer;display:none}
+#dbg{position:fixed;left:8px;bottom:36px;z-index:8001;width:min(96vw,470px);max-height:68vh;overflow:auto;padding:10px 12px;border-radius:14px;background:#0b1017f2;border:1px solid #fff3;box-shadow:0 10px 40px #000a;font:12px/1.4 ui-monospace,Consolas,monospace;color:#cfe;display:none}
+#dbg.show{display:block}
+#dbg .dbg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:14px}
+#dbg .dbg-h button{background:none;border:0;color:#fff;font-size:16px;cursor:pointer}
+#dbg .dbg-s{padding:6px 8px;border-radius:8px;background:#ffffff0d;margin-bottom:8px;word-break:break-word}
+#dbg .dbg-a{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+#dbg .dbg-a button{padding:4px 8px;border-radius:8px;border:1px solid #fff4;background:#1a2433;color:#fff;font:700 11px monospace;cursor:pointer}
+#dbg .dbg-n{color:#ffc800;font-size:11px;margin-bottom:8px}
+#dbg table{width:100%;border-collapse:collapse;margin-bottom:8px}#dbg th,#dbg td{padding:2px 6px;text-align:right;border-bottom:1px solid #ffffff14}#dbg th:first-child,#dbg td:first-child{text-align:left}
+#dbg .dbg-l div{padding:1px 0;word-break:break-word}.d-error{color:#ff8a8a}.d-warn{color:#ffd37a}.d-info{color:#9fb6cc}

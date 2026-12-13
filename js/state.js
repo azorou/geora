@@ -6,7 +6,7 @@ export const switchScreen = id => { document.querySelectorAll('.screen').forEach
 
 export const S = {
   lang: 'de', mode: 'click', diff: 'easy', cat: 'world', cont: 'eu', variant: 'un', // cat: world | cont | de | us
-  show: null, hover: null, dotThr: 3.5, reg: {}, mapWorld: null, fitZ: 2, // show: null = alles zeichnen, sonst Menge der gezeichneten Ids
+  show: null, hover: null, dotThr: 3.5, drill: false, miss: 0, dbgUsed: false, pool: [], cycles: 0, restartArm: null, reg: {}, mapWorld: null, fitZ: 2, // show: null = alles zeichnen, sonst Menge der gezeichneten Ids
 
   opts: { zoom: 'soft', flag: false, capital: false, sound: true, theme: 'classic' },
   user: null,

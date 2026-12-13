@@ -3,6 +3,8 @@ import { DATA, UN195, EXT30, FB, OCE, ZC, ZO, pxC, pxO, R_CAR_IN, R_OCE_IN, RIPP
 import { REGION, regionFeatures } from './regions.js';
 import { $, S, th, fid } from './state.js';
 import { tr } from './i18n.js';
+import { time } from './debug.js';
+import { sanitizeFeatures } from './geofix.js';
 
 export const parse = s => s.split('|').map(x => x.split(':'));
 
@@ -57,7 +59,8 @@ export async function ensureRegion(kind) {
   if (S.reg[kind]) return null;
   const R = REGION[kind], raw = await fetchGeo(R.src);
   if (!raw) return tr('Kartendaten konnten nicht geladen werden:') + ' ' + R.file + ' (README)';
-  const { feats, missing } = regionFeatures(kind, raw);
+  const rf = regionFeatures(kind, raw), fx = sanitizeFeatures(rf.feats), feats = fx.features, missing = rf.missing;
+  if (fx.removed) return tr('Kartendaten fehlerhaft:') + ' ' + fx.report[0] + ' (' + R.file + ')';
   if (missing.length) return tr('In den Kartendaten fehlen:') + ' ' + missing.join(', ') + ' (' + R.file + ')';
   let b = [90, 180, -90, -180];
   feats.forEach(f => { prep(f); S.idx[fid(f)] = f; b = [Math.min(b[0], f._b[1]), Math.min(b[1], f._b[0]), Math.max(b[2], f._b[3]), Math.max(b[3], f._b[2])]; });
@@ -102,13 +105,18 @@ export function refresh(id) {
     // Übersprungen; fit() lädt die Karte beim nächsten Weltstart und resetDeck() färbt dann alles um.
     if (!l._map || !l._map._loaded) return;
     try {
-      if (l.isLine) { l.setStyle(lineSt(id)); return; } // Grenzlinie: nur Stil, nicht anklickbar
+      if (l.isLine) { setSt(l, lineSt(id)); return; } // Grenzlinie: nur Stil, nicht anklickbar
       l.options.interactive = l.zone ? vis && v : l.isDot ? dotOn(id, l) : vis; // unsichtbare oder ungültige Ebenen blockieren keine Klicks
-      l.setStyle(l.zone ? zoneSt(id) : l.isDot ? dotSt(id, l) : polySt(id));
+      setSt(l, l.zone ? zoneSt(id) : l.isDot ? dotSt(id, l) : polySt(id));
     } catch (e) { console.warn('Ebene nicht umgefärbt:', id, e.message); } // eine Ebene darf nie das ganze Umfärben abbrechen
   });
 }
-export const refreshAll = () => Object.keys(S.layers).forEach(refresh);
+export const refreshAll = () => { const t = performance.now(); Object.keys(S.layers).forEach(refresh); time('Umfärben (alle)', performance.now() - t); };
+/* Stil nur setzen, wenn er sich geändert hat: spart bei jedem Umfärben die meisten Neuzeichnungen (weniger Ruckeln) */
+function setSt(l, s) {
+  const p = l._st; if (p) { let same = true; for (const k in s) if (p[k] !== s[k]) { same = false; break; } if (same) return; }
+  l._st = { ...s }; l.setStyle(s);
+}
 
 let blinkT = null, blinkId = null;
 export function setBlink(id, on) { // blinkt per Timer (funktioniert mit Canvas)
@@ -164,14 +172,27 @@ function addZones(m, Z, conv) { // gestrichelte Zonen, unter dem Land gezeichnet
     (S.layers[id] = S.layers[id] || []).push(z); z.on('click', e => { L.DomEvent.stopPropagation(e); S.onClick(f, z); }); hov(z, id);
   });
 }
+/* Ein einzelnes kaputtes Land darf den Kartenaufbau nie abbrechen: erst alles auf einmal, bei einem Fehler Land für Land (das Land mit dem Fehler fehlt dann nur). */
+function addGeo(m, data, opts) {
+  try { L.geoJSON(data, opts).addTo(m); return; } catch (e) { console.warn('Karte: Sammelaufbau fehlgeschlagen, baue Land für Land:', e.message); }
+  Object.keys(S.layers).forEach(id => { S.layers[id] = S.layers[id].filter(l => l._map); }); /* halb angelegte Ebenen verwerfen */
+  data.forEach(f => { try { L.geoJSON(f, opts).addTo(m); } catch (e) { console.warn('Karte: ' + fid(f) + ' übersprungen:', e.message); } });
+}
+/* Alle Karten abbauen (zum Neuaufbau nach einem Fehler). Die Kartendaten bleiben erhalten. */
+export function destroyMaps() {
+  [S.mapWorld, S.mapCar, S.mapOce].forEach(m => { try { if (m) m.remove(); } catch (e) { /* war schon weg */ } });
+  S.mapWorld = S.mapCar = S.mapOce = S.map = null; S.layers = {}; S.reg = {}; S.hover = null;
+}
 function build(m, data, zones, conv) { // Ebenen werden EINMAL gebaut und später nur umgefärbt
   if (zones) addZones(m, zones, conv);
   const reg = (f, l) => (S.layers[fid(f)] = S.layers[fid(f)] || []).push(l);
-  L.geoJSON(data, { // Flächen; smoothFactor 0 = Leaflet vereinfacht die Linien nicht noch einmal je Land (das verschob gemeinsame Grenzen)
+  /* Flächen: smoothFactor 0 = Leaflet vereinfacht die Linien nicht noch einmal je Land (das verschob gemeinsame Grenzen). */
+  addGeo(m, data, {
     smoothFactor: 0, style: f => polySt(fid(f)),
     onEachFeature: (f, l) => { reg(f, l); l.on('click', e => { L.DomEvent.stopPropagation(e); S.onClick(f, l); }); hov(l, fid(f)); }
-  }).addTo(m);
-  L.geoJSON(data, { smoothFactor: 0, interactive: false, style: f => lineSt(fid(f)), onEachFeature: (f, l) => { l.isLine = true; reg(f, l); } }).addTo(m); // Grenzlinien zuletzt: liegen über allen Flächen
+  });
+  /* Grenzlinien zuletzt: liegen über allen Flächen */
+  addGeo(m, data, { smoothFactor: 0, interactive: false, style: f => lineSt(fid(f)), onEachFeature: (f, l) => { l.isLine = true; reg(f, l); } });
   data.forEach(f => {
     if (!f._dot) return;
     const zp = m._zp && m._zp[fid(f)], d = L.circleMarker(zp ? dotSpot(zp, f._c) : f._c, { radius: 4 }).addTo(m); d.isDot = true; /* mit Zone: Punkt liegt sicher darin */ d.wdeg = f._b[2] - f._b[0]; d.always = OCE.includes(fid(f)); d.setStyle(dotSt(fid(f), d));
@@ -181,7 +202,8 @@ function build(m, data, zones, conv) { // Ebenen werden EINMAL gebaut und späte
 }
 function mk(id, o) {
   // Zeichenfläche (Renderer) ZUERST anmelden, sonst fehlt ihr beim Laden die Größe und Leaflet bricht mit "reading 'min'" ab
-  const rend = L.canvas({ padding: .4 }); // gezeichnet wird 40 % über den sichtbaren Rand hinaus, dadurch bleibt beim Verschieben nichts leer
+  /* Zeichenfläche: 25 % über den sichtbaren Rand hinaus, damit beim Verschieben nichts leer bleibt (mehr kostet Speicher und Zeichenzeit) */
+  const rend = L.canvas({ padding: .25 });
   const m = L.map(id, Object.assign({ renderer: rend, zoomControl: false, attributionControl: false, zoomSnap: .25 }, o));
   m.addLayer(rend);
   return m;

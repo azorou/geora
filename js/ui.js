@@ -6,14 +6,15 @@ import { tr, applyLang } from './i18n.js';
 import { initInfo, infoBtn } from './info.js';
 import { initSound } from './sound.js';
 import { renderGuide } from './guide.js';
-import { startGame, quitGame, submitGuess, tip, startReview, backToResult, renderPrompt, clicked, pauseGame, resumeGame, updateXP, openFlag, closeFlag } from './game.js';
+import { startGame, quitGame, submitGuess, tip, startReview, backToResult, renderPrompt, clicked, pauseGame, resumeGame, updateXP, openFlag, closeFlag, restartGame, retryBuild, debugReveal, debugSkip, debugEnd } from './game.js';
+import { initDebug, toggle as dbgToggle, copyReport, clearLog, setDebug, isDebug } from './debug.js';
 import { hooks, getProfile, totalXP, roundsPlayed, saveOpts, afterLogin, afterLogout, bestOf, MODES, DIFFS } from './storage.js';
 import { isConfigured, currentUser, register, login, logout, deleteAccount, errText } from './account.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const persist = () => saveOpts({ ...S.opts, lang: S.lang });
 const fmt = s => String(s / 60 | 0).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-const SEL = { selectMode: () => S.mode, selectCat: () => S.cat, selectCont: () => S.cont, selectVariant: () => S.variant, selectDifficulty: () => S.diff };
+const SEL = { selectMode: () => S.mode, selectCat: () => S.cat, selectCont: () => S.cont, selectVariant: () => S.variant, selectDifficulty: () => S.diff, selectDrill: () => S.drill ? 'on' : 'off' };
 function updateSel() { // Auswahl-Bildschirm: passende Gruppen zeigen, Auswahl markieren, Anzahlen eintragen
   $('sel-world').style.display = S.cat === 'world' ? '' : 'none'; $('sel-cont').style.display = S.cat === 'cont' ? '' : 'none';
   const reg = $('sel-reg'); reg.style.display = S.cat === 'de' || S.cat === 'us' ? '' : 'none';
@@ -24,6 +25,7 @@ function updateSel() { // Auswahl-Bildschirm: passende Gruppen zeigen, Auswahl m
   document.querySelectorAll('#mode-selection .option-card[data-act]').forEach(e => e.classList.toggle('selected', e.dataset.v === SEL[e.dataset.act]()));
   const row = (m, name) => { const b = bestOf(m, scopeId()); return '<div class="best-row"><span>' + name + '</span><b>' + (b ? b[0] + ' % · ' + fmt(b[1]) : '–') + '</b></div>'; }; // Bestwerte der aktuellen Auswahl, je Modus
   $('best-box').innerHTML = '<div class="best-t">' + tr('Dein Bestwert in dieser Auswahl') + infoBtn('best') + '</div>' + row('click', 'Pin') + row('type', tr('Eingabe'));
+  $('best-box').style.display = S.drill ? 'none' : ''; /* im Übungsmodus zählt nichts, also keine Bestwerte */
 }
 const scopeName = d => { // Umfang einer gespeicherten Runde als Text
   const id = SCOPES[d]; if (!id) return '?';
@@ -47,6 +49,11 @@ function renderOpts() {
       });
       c.appendChild(g);
     });
+    /* Debug-Fenster: gilt nur für dieses Gerät und wird nicht mit dem Konto abgeglichen */
+    const dh = document.createElement('div'); dh.className = 'opt-title'; dh.textContent = tr('Debug-Fenster'); dh.insertAdjacentHTML('beforeend', infoBtn('debug')); c.appendChild(dh);
+    const dg = document.createElement('div'); dg.className = 'option-grid';
+    [[false, 'Aus'], [true, 'An']].forEach(([v, label]) => { const d = document.createElement('div'); d.className = 'option-card' + (isDebug() === v ? ' selected' : ''); d.textContent = tr(label); d.onclick = () => { setDebug(v); renderOpts(); }; dg.appendChild(d); });
+    c.appendChild(dg);
   });
 }
 const applyTheme = () => document.documentElement.style.setProperty('--sea', th().sea);
@@ -102,10 +109,19 @@ async function doDelete() {
 }
 
 // ---------- Klick-Verteiler: <button data-act="name" data-v="wert"> ----------
+/* Neustart mit Rückfrage: der erste Tipp ändert den Knopf, ein zweiter innerhalb von 3 Sekunden startet neu */
+function armRestart() {
+  const b = $('restart-btn');
+  if (S.restartArm) { clearTimeout(S.restartArm.t); b.innerHTML = S.restartArm.html; b.classList.remove('armed'); S.restartArm = null; restartGame(); return; }
+  const html = b.innerHTML; b.classList.add('armed'); b.textContent = tr('Wirklich neu starten?');
+  S.restartArm = { html, t: setTimeout(() => { b.innerHTML = html; b.classList.remove('armed'); S.restartArm = null; }, 3000) };
+}
 const ACTIONS = {
   goto: v => { switchScreen(v); if (v === 'mode-selection') updateSel(); }, // Bestwerte sind danach aktuell
   openSettings: () => openOverlay('settings-screen'),
   openFlag: () => openFlag(), closeFlag: () => closeFlag(), keep: () => {},
+  selectDrill: v => { S.drill = v === 'on'; updateSel(); }, restartGame: () => armRestart(), rebuildMaps: () => retryBuild(),
+  dbgToggle: () => dbgToggle(), dbgReveal: () => debugReveal(), dbgSkip: () => debugSkip(), dbgEnd: () => debugEnd(), dbgRebuild: () => retryBuild(), dbgCopy: () => copyReport(), dbgClear: () => clearLog(),
   openGuide: () => { renderGuide(); openOverlay('guide-screen'); },
   guideGo: v => { const d = $('g-' + v); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
   guideAll: () => { const ds = [...document.querySelectorAll('#guide-body .g-ch')], open = ds.some(d => !d.open); ds.forEach(d => { d.open = open; }); },
@@ -123,7 +139,7 @@ function dispatch(e) {
 }
 
 export function boot() {
-  S.onClick = clicked;
+  initDebug(); S.onClick = clicked;
   hooks.onChange = () => { applyProfileOpts(); updateXP(); renderProfile(); updateSel(); };
   hooks.onStatus = (t, c) => { const el = $('sync-status'); if (el) { el.textContent = t; el.className = 'msg ' + c; } };
   hooks.onSessionLost = () => { S.user = null; afterLogout(); renderProfile(); };

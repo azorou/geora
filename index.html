@@ -25,6 +25,7 @@
       <div class="stat-badge"><span id="counter">0 / 0</span></div>
       <div class="stat-badge"><span id="timer">00:00</span></div>
       <div class="stat-badge"><span id="pct">– %</span><button type="button" class="info" data-i="pct" aria-label="Info">i</button></div>
+      <button class="btn-3d btn-gold" id="restart-btn" style="padding:6px 12px;font-size:.8rem" data-act="restartGame" aria-label="Neustart"><span aria-hidden="true">↻</span><span class="hide-s">&nbsp;Neustart</span></button>
       <button class="btn-3d btn-red" style="padding:6px 12px;font-size:.8rem" data-act="quitGame" aria-label="Abbrechen"><span aria-hidden="true">✕</span><span class="hide-s">&nbsp;Abbrechen</span></button>
     </div>
     <button class="icon-btn" data-act="openProfile"><span id="xp">0</span>&nbsp;XP</button>
@@ -107,6 +108,11 @@
       </div>
     </div>
     <div id="sel-reg" style="display:none;margin-top:14px;font-weight:800;color:var(--sub)"></div>
+    <div class="section-title">Übungsmodus <button type="button" class="info" data-i="drill" aria-label="Info">i</button></div>
+    <div class="option-grid">
+      <div class="option-card selected" data-act="selectDrill" data-v="off">Aus</div>
+      <div class="option-card" data-act="selectDrill" data-v="on">An</div>
+    </div>
     <div id="best-box"></div>
     <div style="margin-top:25px;text-align:center">
       <button class="btn-3d btn-gold" style="width:280px" data-act="startGame">JETZT SPIELEN</button>
@@ -119,6 +125,7 @@
     <img id="flag" class="flag" alt="" style="display:none" data-act="openFlag" title="Flagge vergrößern" onerror="this.style.display='none'">
     <div id="target-prompt" class="prompt-text"></div>
     <div id="hint" class="hint-text"></div><button type="button" class="info" data-i="dots" aria-label="Info">i</button>
+    <button type="button" id="retry-btn" class="btn-3d btn-blue" style="display:none;padding:6px 14px;font-size:.85rem" data-act="rebuildMaps">Karte neu aufbauen</button>
     <div id="capital" class="capital-line"></div>
     <div id="letters" class="letters"></div>
     <div id="type-wrap" class="type-input-container" style="display:none">
@@ -167,13 +174,13 @@
 // Start der App. Alle Skripte tragen eine Versionsnummer (V): nach einem Update werden so immer die neuen Dateien geladen statt veralteter aus dem Zwischenspeicher des Browsers.
 // V (Version) und D (Datum) bei jedem Update ändern, Schema Hauptversion.Update (1.6, 1.7, ...). Neue Dateien in js/ müssen in "files" eingetragen werden. Bei einem Startfehler zeigt die orange Meldung den echten Fehler und die Version.
 (function () {
-  var V = '1.8', D = '15.11.2026', box = document.getElementById('boot-msg'), out = document.getElementById('boot-err');
+  var V = '1.9', D = '10.12.2026', box = document.getElementById('boot-msg'), out = document.getElementById('boot-err');
   window.GEORA_BUILD = V; window.GEORA_DATE = D; out.textContent = 'Version ' + V + ' (' + D + ')\n';
   function fail(t) { if (window.__georaBooted) return; box.style.display = 'block'; if (out.textContent.indexOf(t) < 0) out.textContent += t + '\n'; }
   window.addEventListener('error', function (e) { fail((e.message || 'Fehler') + (e.filename ? ' (' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno + ')' : '')); });
   window.addEventListener('unhandledrejection', function (e) { fail(String((e.reason && e.reason.message) || e.reason)); });
   setTimeout(function () { fail('Der Start dauert länger als 3 Sekunden.'); }, 3000);
-  var files = ['main', 'ui', 'game', 'map', 'data', 'state', 'storage', 'account', 'i18n', 'info', 'regions', 'guide', 'capitals', 'sound', 'fireworks'], im = { imports: { './config.js': './config.js?v=' + V } };
+  var files = ['main', 'ui', 'game', 'map', 'data', 'state', 'storage', 'account', 'i18n', 'info', 'regions', 'guide', 'capitals', 'sound', 'fireworks', 'geofix', 'debug'], im = { imports: { './config.js': './config.js?v=' + V } };
   files.forEach(function (f) { im.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + V; });
   var m = document.createElement('script'); m.type = 'importmap'; m.textContent = JSON.stringify(im); document.head.appendChild(m);
   var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + V;

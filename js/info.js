@@ -18,6 +18,8 @@ export const INFO = {
   flag: ['Zeigt eine kleine Flagge des gesuchten Landes in der Aufgabe.', 'Shows a small flag of the country in the task.'],
   capital: ['Zeigt die Hauptstadt des gesuchten Landes (Bundeslands, Staats) unter der Aufgabe, auch im Eingabemodus als Hilfe.', 'Shows the capital of the country (state) below the task, also in typing mode as a hint.'],
   sound: ['Töne bei richtig und nicht gewusst und am Rundenende: anders ab 90 %, bei 100 % mit Feuerwerk.', 'Sounds for right and not known and at the end of a round: different from 90 %, with fireworks at 100 %.'],
+  drill: ['Üben: Die Lösung wird sofort gezeigt (blinkendes Land und Name). Es zählt nicht für XP, Bestwerte oder Fortschritt und läuft ohne Ende, bis du beendest.', 'Practice: the answer is shown at once (blinking country and name). It does not count for XP, best results or progress and runs until you stop.'],
+  debug: ['Zeigt ein Fenster mit FPS, Zeiten, Fehlerprotokoll und Werkzeugen. Gilt nur für dieses Gerät. Eingriffe verhindern das Speichern der Runde.', 'Shows a window with FPS, timings, error log and tools. Applies to this device only. Using the tools prevents the round from being saved.'],
   theme: ['Farben der Karte: Klassisch, Nacht oder Sand.', 'Map colours: Classic, Night or Sand.'],
   tip: ['Deckt Buchstaben auf (1, dann 2 weitere, dann 3 …), nie das ganze Wort. Jeder Tipp kostet einen Versuch und damit 25 % der Punkte. Beim letzten Versuch ist kein Tipp möglich.',
         'Reveals letters (1, then 2 more, then 3 …), never the whole word. Each tip uses one attempt and so costs 25 % of the points. No tip is possible on the last attempt.'],

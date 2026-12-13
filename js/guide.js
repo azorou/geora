@@ -36,9 +36,12 @@ const CH = [
     ['letters'],
     ['ul', [
       ['**Tipp**: deckt Buchstaben auf (1, dann 2 weitere, dann 3 …), nie das ganze Wort. Jeder Tipp verbraucht einen Versuch und kostet damit dieselben Punkte wie ein Fehlversuch. Beim letzten Versuch ist kein Tipp möglich.', '**Tip**: reveals letters (1, then 2 more, then 3 …), never the whole word. Each tip uses one attempt and costs the same points as a miss. No tip is possible on the last attempt.'],
+      ['**Falsche Eingabe**: Jeder falsche Versuch deckt zusätzlich Buchstaben auf (1, dann 2, dann 3), nie das ganze Wort. Dafür gibt es keinen weiteren Abzug.', '**Wrong input**: every wrong attempt also reveals letters (1, then 2, then 3), never the whole word. There is no extra deduction for it.'],
       ['**Tippfehler**: Ist nur 1 Buchstabe falsch (ab 8 Zeichen 2), erscheint „Meintest du …?“. Das zählt nicht als Versuch und kostet keine Punkte; schreibe das Wort neu. Ist die Eingabe der Name eines anderen Gebiets, gilt sie als normale falsche Antwort.', '**Typos**: if only 1 letter is wrong (2 from 8 characters), “Did you mean …?” appears. It does not count as an attempt and costs no points; type the word again. If your input is the name of a different area it counts as a normal wrong answer.'],
       ['**Zoom**: die Karte zoomt auf das gesuchte Land (siehe Einstellungen).', '**Zoom**: the map zooms to the country (see settings).']
-    ]]
+    ]],
+    ['h', ['Übungsmodus', 'Practice mode']],
+    ['p', ['Bei der Auswahl kannst du den **Übungsmodus** einschalten, in Pin und in Eingabe. Die Lösung wird sofort gezeigt: Das gesuchte Land blinkt und sein Name steht in der Aufgabe. Du klickst es an oder schreibst den Namen ab. Es zählt **nichts** für XP, Bestwerte oder Fortschritt. Die Übung läuft ohne Ende (nach jedem Durchgang beginnt ein neuer), bis du sie beendest.', 'In the selection you can switch on **practice mode**, for Pin and for Typing. The answer is shown at once: the country blinks and its name is in the task. You click it or copy the name. **Nothing** counts for XP, best results or progress. Practice runs without end (a new pass starts after each one) until you stop it.']]
   ] },
   { id: 'maps', t: ['Karten und Umfang', 'Maps and scope'], b: [
     ['h', ['Welt', 'World']],
@@ -72,6 +75,7 @@ const CH = [
       ['**Kleine Felder** (nur Weltkarte): Karibik links, Ozeanien rechts. Jedes lässt sich einzeln zoomen und verschieben.', '**Small maps** (world map only): Caribbean on the left, Oceania on the right. Each can be zoomed and panned on its own.'],
       ['**Größe ändern**: Am Griff in der oberen Ecke ziehen (links oben rechts, rechts oben links). Das Feld bleibt in seiner Ecke. Bei jedem neuen Durchlauf werden Größe und Zoom zurückgesetzt.', '**Resize**: drag the handle at the top corner (top right for the left map, top left for the right map). The map stays in its corner. Size and zoom are reset with every new run.'],
       ['**Info-Knöpfe (i)**: Am PC darüberfahren, am Handy antippen: eine kurze Erklärung erscheint.', '**Info buttons (i)**: hover on a PC, tap on a phone: a short explanation appears.'],
+      ['**Neustart** (↻ oben): beginnt die Runde mit derselben Auswahl von vorn. Du musst es zweimal antippen (Rückfrage); nichts wird gespeichert.', '**Restart** (↻ at the top): starts the round again with the same selection. Tap it twice to confirm; nothing is saved.'],
       ['**Einstellungen im Spiel**: erreichbar über das Zahnrad; die Zeit ist dann pausiert.', '**Settings during a game**: reachable via the gear; the time is paused meanwhile.']
     ]]
   ] },
@@ -82,6 +86,7 @@ const CH = [
       [['Flagge in der Aufgabe', 'Flag in the task'], ['Zeigt eine kleine Flagge des gesuchten Landes, Bundeslands oder Staats. Ein Klick darauf öffnet sie groß in einem Fenster.', 'Shows a small flag of the country, state or area. Clicking it opens a large version in a window.']],
       [['Hauptstadt in der Aufgabe', 'Capital in the task'], ['Zeigt die Hauptstadt des gesuchten Landes, Bundeslands oder Staats, auch im Eingabemodus als Hilfe.', 'Shows the capital of the country, state or area, also in typing mode as a hint.']],
       [['Töne', 'Sounds'], ['An oder Aus: Töne bei richtig, nicht gewusst und am Rundenende; bei 100 % mit Feuerwerk.', 'On or off: sounds for right, not known and at the end of a round; with fireworks at 100 %.']],
+      [['Debug-Fenster', 'Debug window'], ['Für Fehlersuche: FPS, Ladezeiten, Fehlerprotokoll, Werkzeuge. Gilt nur für dieses Gerät.', 'For troubleshooting: FPS, load times, error log, tools. Applies to this device only.']],
       [['Farbmodus', 'Colour mode'], ['Klassisch, Nacht oder Sand: Farben von Karte, Linien und Versuchen.', 'Classic, Night or Sand: colours of map, lines and attempts.']]]],
     ['p', ['Die Einstellungen erreichst du im Hauptmenü und im laufenden Spiel. Sie werden gespeichert und mit einem Konto auf deine Geräte übertragen.', 'You can open the settings in the main menu and during a game. They are saved and, with an account, carried over to your devices.']]
   ] },
